@@ -1,6 +1,21 @@
 let postIndex=0;
 let commentScript;
 const mountedComments=new WeakSet();
+function resizeCommentFrame(event){
+  if(event.origin!=='https://app.commentbox.io')return;
+  let message;
+  try{message=typeof event.data==='string'?JSON.parse(event.data):event.data;}catch{return;}
+  if(!message||message.event!=='resize'||typeof message.id!=='string')return;
+  const box=document.getElementById(message.id);
+  if(!box||!root.contains(box)||!box.classList.contains('commentbox'))return;
+  const frame=box.querySelector('iframe');
+  if(!frame||event.source!==frame.contentWindow)return;
+  const height=Number(message.payload);
+  if(!Number.isFinite(height)||height<=0)return;
+  // Apply a CSS height as well as the embed's legacy HTML height attribute.
+  frame.style.height=Math.ceil(height)+'px';
+}
+window.addEventListener('message',resizeCommentFrame);
 function loadComments(){
   const article=root.querySelector('[data-article]:not([hidden])');
   const box=article?.querySelector('.commentbox');
@@ -32,6 +47,8 @@ function loadComments(){
       },
       onCommentCount(){status.textContent='';}
     });
+    // Keep content accessible even if the service misses a resize notification.
+    box.querySelector('iframe')?.setAttribute('scrolling','auto');
     mountedComments.add(box);
   }).catch(()=>{status.textContent='Comments could not load. Select Comments in the sidebar to try again.';});
 }

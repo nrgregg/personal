@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 test('comments load once per visited post and links retain the correct post route',async()=>{
   const articles=['newer','older'].map(slug=>({
-    dataset:{article:slug},hidden:true,box:{},status:{textContent:''},scrolls:0,
+    dataset:{article:slug},hidden:true,box:{querySelector(){return null;}},status:{textContent:''},scrolls:0,
     querySelector(selector){
       if(selector==='.commentbox')return this.box;
       if(selector==='[data-comment-status]')return this.status;
@@ -62,4 +62,25 @@ test('opening index.html locally does not create a separate CommentBox thread',(
   vm.runInContext('loadComments()',context);
   assert.equal(scripts.length,0);
   assert.equal(status.textContent,'Comments are available on the published website.');
+});
+
+test('comment frame grows and shrinks only for valid resize messages from its own embed',()=>{
+  const frame={style:{},contentWindow:{}};
+  const box={classList:{contains(name){return name==='commentbox';}},querySelector(){return frame;}};
+  const context=vm.createContext({root:{contains(el){return el===box;},addEventListener(){}},
+    document:{getElementById(id){return id==='commentbox-post'?box:null;}},
+    window:{addEventListener(){}}});
+  vm.runInContext(fs.readFileSync(new URL('./navigation.js',import.meta.url),'utf8'),context);
+  const resize=(payload,overrides={})=>{
+    context.event={origin:'https://app.commentbox.io',source:frame.contentWindow,
+      data:JSON.stringify({event:'resize',id:'commentbox-post',payload}),...overrides};
+    vm.runInContext('resizeCommentFrame(event)',context);
+  };
+  resize(2400);assert.equal(frame.style.height,'2400px');
+  resize(480.5);assert.equal(frame.style.height,'481px');
+  for(const value of [0,-1,'not-a-height'])resize(value);
+  resize(100,{origin:'https://untrusted.example'});
+  resize(100,{source:{}});
+  resize(100,{data:'invalid json'});
+  assert.equal(frame.style.height,'481px');
 });

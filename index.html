@@ -183,6 +183,9 @@ html{scroll-behavior:smooth}body{margin:0;background:#151537}#nellie-preview{min
 #nellie-preview .article-layout>aside{width:100%}
 @media(min-width:1316px){#nellie-preview .article-layout>aside{position:absolute;top:0;left:calc(100% + 22px);width:174px}}
 @media(max-width:760px){#nellie-preview .article-layout{width:100%}}
+/* Let CommentBox fill the panel; its resize messages control iframe height. */
+#nellie-preview .post-comments,#nellie-preview .commentbox{width:100%;min-width:0;max-height:none;overflow:visible}
+#nellie-preview .commentbox iframe{display:block;width:100%;max-width:100%;max-height:none;border:0}
 /* Keep the sidebar in the article's grid so sticky positioning follows its height. */
 #nellie-preview .article-layout>aside{max-height:calc(100dvh - var(--visible-header-height,118px) - 66px);overflow-y:auto;overscroll-behavior-y:contain;scrollbar-width:thin}
 @media(min-width:1316px){
@@ -306,6 +309,21 @@ const commentBoxProject="5643378645532672-proj";
 let postIndex=0;
 let commentScript;
 const mountedComments=new WeakSet();
+function resizeCommentFrame(event){
+  if(event.origin!=='https://app.commentbox.io')return;
+  let message;
+  try{message=typeof event.data==='string'?JSON.parse(event.data):event.data;}catch{return;}
+  if(!message||message.event!=='resize'||typeof message.id!=='string')return;
+  const box=document.getElementById(message.id);
+  if(!box||!root.contains(box)||!box.classList.contains('commentbox'))return;
+  const frame=box.querySelector('iframe');
+  if(!frame||event.source!==frame.contentWindow)return;
+  const height=Number(message.payload);
+  if(!Number.isFinite(height)||height<=0)return;
+  // Apply a CSS height as well as the embed's legacy HTML height attribute.
+  frame.style.height=Math.ceil(height)+'px';
+}
+window.addEventListener('message',resizeCommentFrame);
 function loadComments(){
   const article=root.querySelector('[data-article]:not([hidden])');
   const box=article?.querySelector('.commentbox');
@@ -337,6 +355,8 @@ function loadComments(){
       },
       onCommentCount(){status.textContent='';}
     });
+    // Keep content accessible even if the service misses a resize notification.
+    box.querySelector('iframe')?.setAttribute('scrolling','auto');
     mountedComments.add(box);
   }).catch(()=>{status.textContent='Comments could not load. Select Comments in the sidebar to try again.';});
 }
